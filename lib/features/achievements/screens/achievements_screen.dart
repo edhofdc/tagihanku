@@ -26,7 +26,7 @@ class AchievementsScreen extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildLevelCard(l10n, userData),
+                _buildLevelCard(context, l10n, userData),
                 const SizedBox(height: 24),
                 Text(
                   l10n.translate('my_badges'),
@@ -41,12 +41,12 @@ class AchievementsScreen extends ConsumerWidget {
                   crossAxisSpacing: 16,
                   childAspectRatio: 0.8,
                   children: [
-                    _buildBadge('On-Time Payer', Icons.timer, Colors.blue, true),
-                    _buildBadge('Discipline Master', Icons.verified, Colors.green, false),
-                    _buildBadge('Debt Slayer', Icons.gavel, Colors.orange, true),
-                    _buildBadge('Budget Guardian', Icons.shield, Colors.purple, false),
-                    _buildBadge('Streak Champ', Icons.local_fire_department, Colors.red, true),
-                    _buildBadge('Money Master', Icons.psychology, Colors.teal, false),
+                    _buildBadge(context, 'On-Time Payer', Icons.timer, Colors.blue, userData.level >= 2),
+                    _buildBadge(context, 'Discipline Master', Icons.verified, Colors.green, userData.financialScore >= 90),
+                    _buildBadge(context, 'Debt Slayer', Icons.gavel, Colors.orange, userData.level >= 5),
+                    _buildBadge(context, 'Budget Guardian', Icons.shield, Colors.purple, userData.monthlyBudget > 0),
+                    _buildBadge(context, 'Streak Champ', Icons.local_fire_department, Colors.red, userData.level >= 10),
+                    _buildBadge(context, 'Money Master', Icons.psychology, Colors.teal, userData.level >= 20),
                   ],
                 ),
               ],
@@ -59,7 +59,7 @@ class AchievementsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildLevelCard(AppLocalizations l10n, dynamic userData) {
+  Widget _buildLevelCard(BuildContext context, AppLocalizations l10n, dynamic userData) {
     final progress = GamificationService.getLevelProgress(userData.xp, userData.level);
     final nextXP = GamificationService.getXPToNextLevel(userData.level);
     
@@ -67,7 +67,7 @@ class AchievementsScreen extends ConsumerWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 5)),
@@ -86,11 +86,11 @@ class AchievementsScreen extends ConsumerWidget {
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
-          Text('${userData.xp} / $nextXP XP', style: const TextStyle(color: Colors.grey)),
+          Text('${userData.xp} / $nextXP XP', style: TextStyle(color: Theme.of(context).disabledColor)),
           const SizedBox(height: 12),
           LinearProgressIndicator(
             value: progress,
-            backgroundColor: Colors.grey[200],
+            backgroundColor: Theme.of(context).dividerColor.withOpacity(0.1),
             valueColor: const AlwaysStoppedAnimation<Color>(Colors.blue),
             borderRadius: BorderRadius.circular(10),
           ),
@@ -99,19 +99,19 @@ class AchievementsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildBadge(String label, IconData icon, Color color, bool isUnlocked) {
+  Widget _buildBadge(BuildContext context, String label, IconData icon, Color color, bool isUnlocked) {
     return Column(
       children: [
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: isUnlocked ? color.withOpacity(0.1) : Colors.grey[100],
+            color: isUnlocked ? color.withOpacity(0.1) : Theme.of(context).dividerColor.withOpacity(0.1),
             shape: BoxShape.circle,
             border: isUnlocked ? Border.all(color: color, width: 2) : null,
           ),
           child: Icon(
             icon,
-            color: isUnlocked ? color : Colors.grey[400],
+            color: isUnlocked ? color : Theme.of(context).disabledColor.withOpacity(0.5),
             size: 32,
           ),
         ),
@@ -122,7 +122,7 @@ class AchievementsScreen extends ConsumerWidget {
           style: TextStyle(
             fontSize: 12,
             fontWeight: isUnlocked ? FontWeight.bold : FontWeight.normal,
-            color: isUnlocked ? Colors.black87 : Colors.grey,
+            color: isUnlocked ? Theme.of(context).textTheme.bodyLarge?.color : Theme.of(context).disabledColor,
           ),
         ),
       ],

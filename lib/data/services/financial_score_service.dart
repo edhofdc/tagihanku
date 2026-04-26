@@ -1,31 +1,44 @@
 import 'package:tagihanku/data/models/bill_model.dart';
+import 'package:tagihanku/data/models/payment_model.dart';
 
 class FinancialScoreService {
   /// Calculate financial discipline score (0-100)
-  /// Formula factors:
-  /// - On-time payment ratio (60%)
-  /// - Late payment count penalty (20%)
-  /// - Streak consistency (20%)
-  static int calculateScore(List<BillModel> bills) {
+  static int calculateScore(List<BillModel> bills, List<PaymentModel> payments) {
     if (bills.isEmpty) return 0;
 
-    int totalBills = bills.length;
-    int paidOnTime = bills.where((b) => b.status == 'paid').length; // Simplified for mock
+    int paidCount = bills.where((b) => b.status == 'paid').length;
+    if (paidCount == 0) return 0;
+
+    int onTimeCount = 0;
+    for (var bill in bills) {
+      if (bill.status == 'paid') {
+        final payment = payments.where((p) => p.billId == bill.id).firstOrNull;
+        if (payment != null) {
+          // Check if paid on or before due date
+          if (payment.paymentDate.isBefore(bill.dueDate) || 
+              (payment.paymentDate.year == bill.dueDate.year && 
+               payment.paymentDate.month == bill.dueDate.month && 
+               payment.paymentDate.day == bill.dueDate.day)) {
+            onTimeCount++;
+          }
+        }
+      }
+    }
+
     int overdueCount = bills.where((b) => b.status == 'overdue').length;
 
     // 1. On-time ratio (Base 60 points)
-    double onTimeRatio = paidOnTime / totalBills;
+    double onTimeRatio = onTimeCount / paidCount;
     double onTimeScore = onTimeRatio * 60;
 
     // 2. Penalty for overdue (Base 20 points)
-    double overduePenalty = (overdueCount * 5).toDouble(); // -5 points per overdue
+    double overduePenalty = (overdueCount * 5).toDouble();
     double penaltyScore = (20 - overduePenalty).clamp(0, 20);
 
-    // 3. Consistency/Streak (Base 20 points)
-    // For now, let's mock it based on total paid bills
-    double streakScore = (paidOnTime >= 5) ? 20 : (paidOnTime * 4).toDouble();
+    // 3. Consistency (Base 20 points)
+    double consistencyScore = (paidCount >= 5) ? 20 : (paidCount * 4).toDouble();
 
-    return (onTimeScore + penaltyScore + streakScore).round().clamp(0, 100);
+    return (onTimeScore + penaltyScore + consistencyScore).round().clamp(0, 100);
   }
 
   static String getScoreMessage(int score) {

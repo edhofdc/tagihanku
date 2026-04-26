@@ -45,28 +45,35 @@ class StatisticsScreen extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildTotalCard(l10n, totalExpense, hideAmount),
+          _buildTotalCard(l10n, bills, hideAmount),
           const SizedBox(height: 24),
           Text(
             l10n.translate('category_distribution'),
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 16),
-          ...sortedCategories.map((entry) => _buildCategoryRow(entry.key, entry.value, totalExpense, hideAmount)),
+          ...sortedCategories.map((entry) => _buildCategoryRow(context, entry.key, entry.value, totalExpense, hideAmount)),
           const SizedBox(height: 24),
-          _buildSimpleTrendChart(l10n),
+          _buildSimpleTrendChart(context, l10n, bills),
         ],
       ),
     );
   }
 
-  Widget _buildTotalCard(AppLocalizations l10n, double total, bool hideAmount) {
-    // Mock comparison data
-    const double lastMonthTotal = 1100000;
+  Widget _buildTotalCard(AppLocalizations l10n, List<BillModel> bills, bool hideAmount) {
+    final now = DateTime.now();
+    final currentMonthBills = bills.where((b) => b.dueDate.month == now.month && b.dueDate.year == now.year);
+    final double total = currentMonthBills.fold(0, (sum, b) => sum + b.amount);
+
+    final lastMonth = now.month == 1 ? 12 : now.month - 1;
+    final lastMonthYear = now.month == 1 ? now.year - 1 : now.year;
+    final lastMonthBills = bills.where((b) => b.dueDate.month == lastMonth && b.dueDate.year == lastMonthYear);
+    final double lastMonthTotal = lastMonthBills.fold(0, (sum, b) => sum + b.amount);
+
     final double diff = total - lastMonthTotal;
-    final double percent = (diff / lastMonthTotal * 100).abs();
+    final double percent = lastMonthTotal > 0 ? (diff / lastMonthTotal * 100).abs() : 0;
     final bool isUp = diff > 0;
-    final bool isStable = diff == 0;
+    final bool isStable = diff == 0 || lastMonthTotal == 0;
 
     return Container(
       width: double.infinity,
@@ -134,7 +141,7 @@ class StatisticsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildCategoryRow(String category, double amount, double total, bool hideAmount) {
+  Widget _buildCategoryRow(BuildContext context, String category, double amount, double total, bool hideAmount) {
     final percentage = amount / total;
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
@@ -156,7 +163,7 @@ class StatisticsScreen extends ConsumerWidget {
             child: LinearProgressIndicator(
               value: percentage,
               minHeight: 10,
-              backgroundColor: Colors.grey[200],
+              backgroundColor: Theme.of(context).dividerColor.withOpacity(0.1),
               valueColor: AlwaysStoppedAnimation<Color>(_getCategoryColor(category)),
             ),
           ),
@@ -165,8 +172,21 @@ class StatisticsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildSimpleTrendChart(AppLocalizations l10n) {
-    // Simple mock trend chart
+  Widget _buildSimpleTrendChart(BuildContext context, AppLocalizations l10n, List<BillModel> bills) {
+    final now = DateTime.now();
+    final List<Map<String, dynamic>> monthlyTotals = [];
+    
+    for (int i = 5; i >= 0; i--) {
+      final monthDate = DateTime(now.year, now.month - i, 1);
+      final monthName = _getMonthKey(monthDate.month);
+      final monthTotal = bills
+          .where((b) => b.dueDate.month == monthDate.month && b.dueDate.year == monthDate.year)
+          .fold(0.0, (sum, b) => sum + b.amount);
+      monthlyTotals.add({'name': l10n.translate(monthName), 'total': monthTotal});
+    }
+
+    final maxTotal = monthlyTotals.map((m) => m['total'] as double).reduce((a, b) => a > b ? a : b);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -180,21 +200,22 @@ class StatisticsScreen extends ConsumerWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              _buildBar(l10n.translate('jan'), 0.4),
-              _buildBar(l10n.translate('feb'), 0.6),
-              _buildBar(l10n.translate('mar'), 0.8),
-              _buildBar(l10n.translate('apr'), 0.5),
-              _buildBar(l10n.translate('may'), 0.9),
-              _buildBar(l10n.translate('jun'), 0.7),
-            ],
+            children: monthlyTotals.map((m) {
+              final double factor = maxTotal > 0 ? (m['total'] as double) / maxTotal : 0.0;
+              return _buildBar(context, m['name'], factor);
+            }).toList(),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildBar(String month, double heightFactor) {
+  String _getMonthKey(int month) {
+    final keys = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+    return keys[month - 1];
+  }
+
+  Widget _buildBar(BuildContext context, String month, double heightFactor) {
     return Column(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
@@ -207,7 +228,10 @@ class StatisticsScreen extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 8),
-        Text(month, style: const TextStyle(fontSize: 10, color: Colors.grey)),
+        Text(
+          month, 
+          style: TextStyle(fontSize: 10, color: Theme.of(context).disabledColor)
+        ),
       ],
     );
   }

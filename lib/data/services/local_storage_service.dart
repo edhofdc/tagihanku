@@ -1,15 +1,18 @@
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:tagihanku/data/models/bill_model.dart';
 import 'package:tagihanku/data/models/user_model.dart';
+import 'package:tagihanku/data/models/payment_model.dart';
 
 class LocalStorageService {
   static const String billsBoxName = 'billsBox';
   static const String userBoxName = 'userBox';
+  static const String paymentsBoxName = 'paymentsBox';
 
   Future<void> init() async {
     await Hive.initFlutter();
     await Hive.openBox(billsBoxName);
     await Hive.openBox(userBoxName);
+    await Hive.openBox(paymentsBoxName);
   }
 
   // Cache user
@@ -42,6 +45,58 @@ class LocalStorageService {
       return UserModel.fromJson(Map<String, dynamic>.from(userData));
     }
     return null;
+  }
+
+  // Settings: Theme, Locale, Hide Amount
+  Future<void> saveThemeMode(String mode) async {
+    final box = Hive.box(userBoxName);
+    await box.put('theme_mode', mode);
+  }
+
+  String getThemeMode() {
+    final box = Hive.box(userBoxName);
+    return box.get('theme_mode', defaultValue: 'light');
+  }
+
+  Future<void> saveLocale(String languageCode) async {
+    final box = Hive.box(userBoxName);
+    await box.put('language_code', languageCode);
+  }
+
+  String getLocale() {
+    final box = Hive.box(userBoxName);
+    return box.get('language_code', defaultValue: 'en');
+  }
+
+  Future<void> saveHideAmount(bool hide) async {
+    final box = Hive.box(userBoxName);
+    await box.put('hide_amount', hide);
+  }
+
+  bool getHideAmount() {
+    final box = Hive.box(userBoxName);
+    return box.get('hide_amount', defaultValue: false);
+  }
+
+  // Payments
+  Future<void> savePayment(PaymentModel payment) async {
+    final box = Hive.box(paymentsBoxName);
+    final payments = getPayments();
+    payments.add(payment);
+    final Map<String, dynamic> paymentsMap = {
+      for (var p in payments) p.id: p.toJson()
+    };
+    await box.put('cached_payments', paymentsMap);
+  }
+
+  List<PaymentModel> getPayments() {
+    final box = Hive.box(paymentsBoxName);
+    final paymentsMap = box.get('cached_payments', defaultValue: <String, dynamic>{});
+    
+    if (paymentsMap is Map) {
+      return paymentsMap.values.map((data) => PaymentModel.fromJson(Map<String, dynamic>.from(data))).toList();
+    }
+    return [];
   }
 
   // Cache bills

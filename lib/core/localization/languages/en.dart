@@ -145,4 +145,5 @@ const Map<String, String> en = {
   'healthy_finance': 'Your finance looks healthy!',
   'no_payment_history': 'No payment history yet.',
   'includes_fine': 'Includes fine: {}',
+  'no_upcoming_bills': 'No upcoming bills.',
 };

@@ -4,6 +4,7 @@ import 'package:tagihanku/data/models/payment_model.dart';
 import 'package:tagihanku/data/models/user_model.dart';
 import 'package:tagihanku/data/services/local_storage_service.dart';
 import 'package:tagihanku/data/services/gamification_service.dart';
+import 'package:tagihanku/data/services/financial_score_service.dart';
 
 class DataService {
   final LocalStorageService _storage = LocalStorageService();
@@ -73,6 +74,10 @@ class DataService {
 
   // Payment methods
   Future<void> addPayment(PaymentModel payment, String billId) async {
+    // Save payment record
+    await _storage.savePayment(payment);
+    _paymentsController.add(_storage.getPayments());
+
     // Update bill status
     final bills = _storage.getCachedBills();
     final index = bills.indexWhere((b) => b.id == billId);
@@ -86,24 +91,37 @@ class DataService {
       final user = _storage.getCachedUser();
       if (user != null) {
         int xpGain = GamificationService.xpPerPayment;
-        // Check if on time
-        if (DateTime.now().isBefore(bill.dueDate) || 
-            DateTime.now().year == bill.dueDate.year && 
-            DateTime.now().month == bill.dueDate.month && 
-            DateTime.now().day == bill.dueDate.day) {
+        // Check if on time (payment date <= due date)
+        if (payment.paymentDate.isBefore(bill.dueDate) || 
+            (payment.paymentDate.year == bill.dueDate.year && 
+             payment.paymentDate.month == bill.dueDate.month && 
+             payment.paymentDate.day == bill.dueDate.day)) {
           xpGain += GamificationService.xpPerOnTimePayment;
         }
         
         final updatedUser = GamificationService.processXP(user, xpGain);
-        await updateUser(updatedUser);
+        
+        // Update financial score
+        final payments = _storage.getPayments();
+        final newScore = FinancialScoreService.calculateScore(bills, payments);
+        
+        await updateUser(updatedUser.copyWith(financialScore: newScore));
       }
     }
-    
-    // Save payment history (Simplified)
-    // In a full implementation, you'd have a separate box for payments
+  }
+
+  Stream<List<PaymentModel>> getPayments() {
+    Timer(const Duration(milliseconds: 100), () {
+      _paymentsController.add(_storage.getPayments());
+    });
+    return _paymentsController.stream;
   }
 
   Stream<List<PaymentModel>> getPaymentHistory(String billId) {
+    Timer(const Duration(milliseconds: 100), () {
+      final payments = _storage.getPayments().where((p) => p.billId == billId).toList();
+      _paymentsController.add(payments);
+    });
     return _paymentsController.stream;
   }
 }

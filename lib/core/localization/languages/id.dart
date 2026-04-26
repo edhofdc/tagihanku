@@ -145,4 +145,5 @@ const Map<String, String> id = {
   'healthy_finance': 'Keuanganmu terlihat sehat!',
   'no_payment_history': 'Belum ada histori pembayaran.',
   'includes_fine': 'Termasuk denda: {}',
+  'no_upcoming_bills': 'Tidak ada tagihan mendatang.',
 };

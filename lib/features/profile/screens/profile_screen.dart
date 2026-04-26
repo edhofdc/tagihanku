@@ -58,11 +58,14 @@ class ProfileScreen extends ConsumerWidget {
                     MaterialPageRoute(builder: (context) => const AchievementsScreen()),
                   );
                 }),
-                _buildMenuTile(Icons.search, l10n.translate('subscription_detector'), () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const SubscriptionDetectorScreen(bills: [])),
-                  );
+                _buildMenuTile(Icons.search, l10n.translate('subscription_detector'), () async {
+                  final bills = await ref.read(billsProvider(userId).future);
+                  if (context.mounted) {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => SubscriptionDetectorScreen(bills: bills)),
+                    );
+                  }
                 }),
                 _buildMenuTile(Icons.language, l10n.translate('language'), () => _showLanguageDialog(context, ref, l10n)),
                 _buildThemeTile(ref, l10n),
@@ -88,7 +91,9 @@ class ProfileScreen extends ConsumerWidget {
       trailing: Switch(
         value: isDark,
         onChanged: (val) {
-          ref.read(themeProvider.notifier).state = val ? ThemeMode.dark : ThemeMode.light;
+          final newMode = val ? ThemeMode.dark : ThemeMode.light;
+          ref.read(themeProvider.notifier).state = newMode;
+          ref.read(localStorageServiceProvider).saveThemeMode(val ? 'dark' : 'light');
         },
       ),
     );
@@ -182,8 +187,8 @@ class ProfileScreen extends ConsumerWidget {
 
   Widget _buildMenuTile(IconData icon, String title, VoidCallback onTap, {Color? color}) {
     return ListTile(
-      leading: Icon(icon, color: color ?? Colors.black87),
-      title: Text(title, style: TextStyle(color: color ?? Colors.black87)),
+      leading: Icon(icon, color: color),
+      title: Text(title, style: TextStyle(color: color)),
       trailing: const Icon(Icons.chevron_right, size: 20),
       onTap: onTap,
     );
@@ -202,6 +207,7 @@ class ProfileScreen extends ConsumerWidget {
               leading: const Icon(Icons.language),
               onTap: () {
                 ref.read(localeProvider.notifier).state = const Locale('en');
+                ref.read(localStorageServiceProvider).saveLocale('en');
                 Navigator.pop(context);
               },
             ),
@@ -210,6 +216,7 @@ class ProfileScreen extends ConsumerWidget {
               leading: const Icon(Icons.language),
               onTap: () {
                 ref.read(localeProvider.notifier).state = const Locale('id');
+                ref.read(localStorageServiceProvider).saveLocale('id');
                 Navigator.pop(context);
               },
             ),

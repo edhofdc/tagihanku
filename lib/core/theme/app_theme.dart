@@ -13,7 +13,45 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
-// ... (omitted)
+      primaryColor: primaryBlue,
+      scaffoldBackgroundColor: backgroundColor,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: primaryBlue,
+        brightness: Brightness.light,
+        primary: primaryBlue,
+        secondary: successGreen,
+        error: alertRed,
+        surface: Colors.white,
+      ),
+      textTheme: GoogleFonts.plusJakartaSansTextTheme(ThemeData.light().textTheme),
+      cardTheme: CardThemeData(
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: Colors.black.withAlpha(13), // ~0.05 opacity
+          ),
+        ),
+        color: Colors.white,
+        surfaceTintColor: Colors.transparent,
+      ),
+      appBarTheme: AppBarTheme(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        centerTitle: false,
+        titleTextStyle: GoogleFonts.plusJakartaSans(
+          color: Colors.black,
+          fontSize: 20,
+          fontWeight: FontWeight.bold,
+        ),
+        iconTheme: const IconThemeData(color: Colors.black),
+      ),
+      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+        selectedItemColor: primaryBlue,
+        unselectedItemColor: Colors.grey,
+        backgroundColor: Colors.white,
+        type: BottomNavigationBarType.fixed,
+      ),
     );
   }
 
@@ -37,7 +75,7 @@ class AppTheme {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: BorderSide(
-            color: Colors.white.withOpacity(0.05),
+            color: Colors.white.withAlpha(13), // ~0.05 opacity
           ),
         ),
         color: const Color(0xFF1E1E1E),

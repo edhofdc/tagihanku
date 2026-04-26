@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
-import 'package:tagihanku/features/bills/screens/add_bill_screen.dart';
 import 'package:tagihanku/data/services/financial_score_service.dart';
 import 'package:tagihanku/data/services/premium_service.dart';
 import 'package:tagihanku/core/localization/app_localizations.dart';
@@ -24,9 +23,6 @@ class HomeView extends ConsumerWidget {
       data: (userData) {
         if (userData == null) return const Center(child: CircularProgressIndicator());
         
-        final String scoreMessage = FinancialScoreService.getScoreMessage(userData.financialScore);
-        final String planType = userData.planType;
-        
         return Scaffold(
           appBar: AppBar(
             title: Text(
@@ -36,7 +32,11 @@ class HomeView extends ConsumerWidget {
             actions: [
               IconButton(
                 icon: Icon(hideAmount ? Icons.visibility_off_outlined : Icons.visibility_outlined),
-                onPressed: () => ref.read(hideAmountProvider.notifier).state = !hideAmount,
+                onPressed: () {
+                  final newState = !hideAmount;
+                  ref.read(hideAmountProvider.notifier).state = newState;
+                  ref.read(localStorageServiceProvider).saveHideAmount(newState);
+                },
               ),
               IconButton(
                 icon: const Icon(Icons.notifications_outlined),
@@ -48,31 +48,54 @@ class HomeView extends ConsumerWidget {
           body: Container(
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                colors: [Colors.blue.withOpacity(0.05), Colors.white],
+                colors: [
+                  Colors.blue.withOpacity(0.05),
+                  Theme.of(context).scaffoldBackgroundColor
+                ],
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
               ),
             ),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildGreeting(l10n, userData),
+            child: CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.all(16.0),
+                  sliver: SliverList(
+                    delegate: SliverChildListDelegate([
+                      _GreetingSection(userData: userData),
                   const SizedBox(height: 24),
-                  _buildSummaryCard(context, l10n, hideAmount),
+                  _SummaryCard(userId: userId, hideAmount: hideAmount),
                   const SizedBox(height: 24),
-                  _buildBudgetCard(context, ref, l10n, userData, hideAmount),
+                  _BudgetCard(userId: userId, userData: userData, hideAmount: hideAmount),
                   const SizedBox(height: 24),
-                  _buildSectionHeader(l10n.translate('upcoming_bills'), onSeeAllBills ?? () {}, l10n),
-                  const SizedBox(height: 12),
-                  _buildUpcomingBills(l10n),
-                  const SizedBox(height: 24),
-                  _buildSectionHeader(l10n.translate('financial_score'), () {}, l10n),
-                  const SizedBox(height: 12),
-                  _buildFinancialScore(userData.financialScore, scoreMessage, l10n),
-                ],
-              ),
+                      _SectionHeader(
+                        title: l10n.translate('upcoming_bills'),
+                        onTap: onSeeAllBills ?? () {},
+                      ),
+                      const SizedBox(height: 12),
+                    ]),
+                  ),
+                ),
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                  sliver: _UpcomingBillsList(userId: userId),
+                ),
+                SliverPadding(
+                  padding: const EdgeInsets.all(16.0),
+                  sliver: SliverList(
+                    delegate: SliverChildListDelegate([
+                      const SizedBox(height: 24),
+                      _SectionHeader(
+                        title: l10n.translate('financial_score'),
+                        onTap: () {},
+                      ),
+                      const SizedBox(height: 12),
+                      _FinancialScoreCard(userData: userData),
+                      const SizedBox(height: 32),
+                    ]),
+                  ),
+                ),
+              ],
             ),
           ),
         );
@@ -81,8 +104,15 @@ class HomeView extends ConsumerWidget {
       error: (e, s) => Scaffold(body: Center(child: Text('Error: $e'))),
     );
   }
+}
 
-  Widget _buildGreeting(AppLocalizations l10n, dynamic userData) {
+class _GreetingSection extends StatelessWidget {
+  final dynamic userData;
+  const _GreetingSection({required this.userData});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -91,6 +121,7 @@ class HomeView extends ConsumerWidget {
           style: GoogleFonts.plusJakartaSans(
             fontSize: 24,
             fontWeight: FontWeight.bold,
+            color: Theme.of(context).textTheme.titleLarge?.color,
           ),
         ),
         const SizedBox(height: 4),
@@ -123,7 +154,7 @@ class HomeView extends ConsumerWidget {
               l10n.translate('greeting_subtitle'),
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 12,
-                color: Colors.grey,
+                color: Theme.of(context).textTheme.bodySmall?.color?.withOpacity(0.6),
               ),
             ),
           ],
@@ -131,96 +162,262 @@ class HomeView extends ConsumerWidget {
       ],
     );
   }
+}
 
-  Widget _buildBudgetCard(BuildContext context, WidgetRef ref, AppLocalizations l10n, dynamic userData, bool hideAmount) {
-    final double budget = userData.monthlyBudget;
-    // In a real app, calculate actual total from current month bills
-    const double spent = 1250000; 
-    final double remaining = budget - spent;
-    final double progress = budget > 0 ? (spent / budget).clamp(0.0, 1.0) : 0.0;
-    final bool isExceeded = spent > budget && budget > 0;
+class _SummaryCard extends ConsumerWidget {
+  final String userId;
+  final bool hideAmount;
+  const _SummaryCard({required this.userId, required this.hideAmount});
 
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 5)),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    l10n.translate('monthly_budget'),
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                  if (budget > 0) ...[
-                    const SizedBox(width: 8),
-                    Text(
-                      hideAmount ? '(Rp ••••)' : '(${NumberFormat.currency(locale: 'id', symbol: 'Rp ', decimalDigits: 0).format(budget)})',
-                      style: TextStyle(color: Colors.grey[600], fontSize: 13, fontWeight: FontWeight.normal),
-                    ),
-                  ],
-                ],
-              ),
-              IconButton(                icon: const Icon(Icons.edit_outlined, size: 20, color: Colors.blue),
-                onPressed: () => _showBudgetDialog(context, ref, l10n, userData),
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    
+    return ref.watch(billsProvider(userId)).when(
+      data: (bills) {
+        final double total = bills.fold(0, (sum, b) => sum + b.amount);
+        final double paid = bills.where((b) => b.status == 'paid').fold(0, (sum, b) => sum + b.amount);
+        final double unpaid = total - paid;
+        final int overdueCount = bills.where((b) => b.status == 'overdue').length;
+
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF2196F3), Color(0xFF1976D2)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.blue.withOpacity(0.3),
+                blurRadius: 10,
+                offset: const Offset(0, 5),
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          if (budget == 0)
-            Center(
-              child: TextButton(
-                onPressed: () => _showBudgetDialog(context, ref, l10n, userData),
-                child: Text(l10n.translate('set_budget')),
-              ),
-            )
-          else ...[
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  '${l10n.translate('remaining_budget')}:',
-                  style: TextStyle(color: Colors.grey[600], fontSize: 13),
-                ),
-                Text(
-                  NumberFormat.currency(locale: 'id', symbol: 'Rp ', decimalDigits: 0).format(remaining),
-                  style: TextStyle(
-                    color: isExceeded ? Colors.red : Colors.green,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    l10n.translate('total_monthly_bills'),
+                    style: const TextStyle(color: Colors.white70, fontSize: 14),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: LinearProgressIndicator(
-                value: progress,
-                minHeight: 10,
-                backgroundColor: Colors.grey[200],
-                valueColor: AlwaysStoppedAnimation<Color>(isExceeded ? Colors.red : Colors.blue),
+                  GestureDetector(
+                    onTap: () => PremiumService.showUpgradeModal(context),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.2),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text(
+                        'PRO',
+                        style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ),
-            if (isExceeded) ...[
               const SizedBox(height: 8),
               Text(
-                l10n.translate('budget_exceeded'),
-                style: const TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.bold),
+                hideAmount ? 'Rp ••••••••' : NumberFormat.currency(locale: 'id', symbol: 'Rp ', decimalDigits: 0).format(total),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 28,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _SummaryItem(
+                    label: l10n.translate('paid'), 
+                    value: NumberFormat.compactCurrency(locale: 'id', symbol: 'Rp ').format(paid), 
+                    color: Colors.greenAccent, 
+                    hideAmount: hideAmount
+                  ),
+                  _SummaryItem(
+                    label: l10n.translate('unpaid'), 
+                    value: NumberFormat.compactCurrency(locale: 'id', symbol: 'Rp ').format(unpaid), 
+                    color: Colors.orangeAccent, 
+                    hideAmount: hideAmount
+                  ),
+                  _SummaryItem(
+                    label: l10n.translate('overdue'), 
+                    value: overdueCount.toString(), 
+                    color: Colors.redAccent, 
+                    hideAmount: false
+                  ),
+                ],
               ),
             ],
-          ],
-        ],
+          ),
+        );
+      },
+      loading: () => Container(
+        height: 160,
+        decoration: BoxDecoration(
+          color: Colors.blue.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: const Center(child: CircularProgressIndicator(color: Colors.blue)),
       ),
+      error: (e, s) => Container(
+        height: 160,
+        decoration: BoxDecoration(
+          color: Colors.red.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Center(child: Text('Error: $e')),
+      ),
+    );
+  }
+}
+
+class _SummaryItem extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color color;
+  final bool hideAmount;
+
+  const _SummaryItem({
+    required this.label,
+    required this.value,
+    required this.color,
+    required this.hideAmount,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+        const SizedBox(height: 4),
+        Text(
+          hideAmount ? '••••' : value,
+          style: TextStyle(
+            color: color,
+            fontWeight: FontWeight.bold,
+            fontSize: 16,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _BudgetCard extends ConsumerWidget {
+  final String userId;
+  final dynamic userData;
+  final bool hideAmount;
+  const _BudgetCard({required this.userId, required this.userData, required this.hideAmount});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final double budget = userData.monthlyBudget;
+    
+    return ref.watch(billsProvider(userId)).when(
+      data: (bills) {
+        final double spent = bills.where((b) => b.status == 'paid').fold(0, (sum, b) => sum + b.amount);
+        final double remaining = budget - spent;
+        final double progress = budget > 0 ? (spent / budget).clamp(0.0, 1.0) : 0.0;
+        final bool isExceeded = spent > budget && budget > 0;
+
+        return Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardColor,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 5)),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        l10n.translate('monthly_budget'),
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
+                      if (budget > 0) ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          hideAmount ? '(Rp ••••)' : '(${NumberFormat.currency(locale: 'id', symbol: 'Rp ', decimalDigits: 0).format(budget)})',
+                          style: TextStyle(color: Theme.of(context).textTheme.bodySmall?.color?.withOpacity(0.6), fontSize: 13, fontWeight: FontWeight.normal),
+                        ),
+                      ],
+                    ],
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined, size: 20, color: Colors.blue),
+                    onPressed: () => _showBudgetDialog(context, ref, l10n, userData),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (budget == 0)
+                Center(
+                  child: TextButton(
+                    onPressed: () => _showBudgetDialog(context, ref, l10n, userData),
+                    child: Text(l10n.translate('set_budget')),
+                  ),
+                )
+              else ...[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '${l10n.translate('remaining_budget')}:',
+                      style: TextStyle(color: Theme.of(context).textTheme.bodySmall?.color?.withOpacity(0.6), fontSize: 13),
+                    ),
+                    Text(
+                      NumberFormat.currency(locale: 'id', symbol: 'Rp ', decimalDigits: 0).format(remaining),
+                      style: TextStyle(
+                        color: isExceeded ? Colors.red : Colors.green,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 10,
+                    backgroundColor: Colors.grey[200],
+                    valueColor: AlwaysStoppedAnimation<Color>(isExceeded ? Colors.red : Colors.blue),
+                  ),
+                ),
+                if (isExceeded) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    l10n.translate('budget_exceeded'),
+                    style: const TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ],
+            ],
+          ),
+        );
+      },
+      loading: () => const SizedBox(height: 100, child: Center(child: CircularProgressIndicator())),
+      error: (e, s) => Center(child: Text('Error: $e')),
     );
   }
 
@@ -259,94 +456,16 @@ class HomeView extends ConsumerWidget {
       ),
     );
   }
+}
 
-  Widget _buildSummaryCard(BuildContext context, AppLocalizations l10n, bool hideAmount) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF2196F3), Color(0xFF1976D2)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.blue.withOpacity(0.3),
-            blurRadius: 10,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                l10n.translate('total_monthly_bills'),
-                style: const TextStyle(color: Colors.white70, fontSize: 14),
-              ),
-              GestureDetector(
-                onTap: () => PremiumService.showUpgradeModal(context),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.2),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Text(
-                    'PRO',
-                    style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            hideAmount ? 'Rp ••••••••' : 'Rp 1.250.000',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 20),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _buildSummaryItem(l10n.translate('paid'), 'Rp 450k', Colors.greenAccent, hideAmount),
-              _buildSummaryItem(l10n.translate('unpaid'), 'Rp 800k', Colors.orangeAccent, hideAmount),
-              _buildSummaryItem(l10n.translate('overdue'), '2', Colors.redAccent, false),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
+class _SectionHeader extends StatelessWidget {
+  final String title;
+  final VoidCallback onTap;
+  const _SectionHeader({required this.title, required this.onTap});
 
-  Widget _buildSummaryItem(String label, String value, Color color, bool hideAmount) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-        const SizedBox(height: 4),
-        Text(
-          hideAmount ? '••••' : value,
-          style: TextStyle(
-            color: color,
-            fontWeight: FontWeight.bold,
-            fontSize: 16,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSectionHeader(String title, VoidCallback onTap, AppLocalizations l10n) {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -361,42 +480,107 @@ class HomeView extends ConsumerWidget {
       ],
     );
   }
+}
 
-  Widget _buildUpcomingBills(AppLocalizations l10n) {
-    return ListView.separated(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: 2,
-      separatorBuilder: (context, index) => const SizedBox(height: 12),
-      itemBuilder: (context, index) {
-        return Card(
-          child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: Colors.blue.withOpacity(0.1),
-              child: const Icon(Icons.bolt, color: Colors.blue),
-            ),
-            title: Text(index == 0 ? 'Listrik PLN' : 'Internet IndiHome'),
-            subtitle: Text(
-              l10n.translate('due_in_days').replaceFirst('{}', index == 0 ? '3' : '5')
-            ),
-            trailing: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  NumberFormat.currency(locale: 'id', symbol: 'Rp ', decimalDigits: 0).format(index == 0 ? 350000 : 450000),
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+class _UpcomingBillsList extends ConsumerWidget {
+  final String userId;
+  const _UpcomingBillsList({required this.userId});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    
+    return ref.watch(billsProvider(userId)).when(
+      data: (bills) {
+        final upcomingBills = bills.where((b) => b.status != 'paid').toList()
+          ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+        
+        final displayBills = upcomingBills.take(3).toList();
+
+        if (displayBills.isEmpty) {
+          return SliverToBoxAdapter(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 32),
+                child: Column(
+                  children: [
+                    Icon(Icons.receipt_long_outlined, size: 48, color: Theme.of(context).disabledColor),
+                    const SizedBox(height: 12),
+                    Text(
+                      l10n.translate('no_upcoming_bills'),
+                      style: TextStyle(color: Theme.of(context).disabledColor),
+                    ),
+                  ],
                 ),
-                Text(l10n.translate('unpaid'), style: const TextStyle(color: Colors.orange, fontSize: 12)),
-              ],
+              ),
             ),
+          );
+        }
+
+        return SliverList(
+          delegate: SliverChildBuilderDelegate(
+            (context, index) {
+              final bill = displayBills[index];
+              final daysLeft = bill.dueDate.difference(DateTime.now()).inDays;
+              
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12.0),
+                child: Card(
+                  margin: EdgeInsets.zero,
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: Colors.blue.withOpacity(0.1),
+                      child: const Icon(Icons.receipt_outlined, color: Colors.blue),
+                    ),
+                    title: Text(bill.title),
+                    subtitle: Text(
+                      daysLeft == 0 
+                        ? l10n.translate('due_today') 
+                        : daysLeft < 0 
+                          ? l10n.translate('overdue')
+                          : l10n.translate('due_in_days').replaceFirst('{}', daysLeft.toString())
+                    ),
+                    trailing: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          NumberFormat.currency(locale: 'id', symbol: 'Rp ', decimalDigits: 0).format(bill.amount),
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        Text(
+                          bill.status == 'overdue' ? l10n.translate('overdue') : l10n.translate('unpaid'), 
+                          style: TextStyle(
+                            color: bill.status == 'overdue' ? Colors.red : Colors.orange, 
+                            fontSize: 12
+                          )
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+            childCount: displayBills.length,
           ),
         );
       },
+      loading: () => const SliverToBoxAdapter(child: Center(child: CircularProgressIndicator())),
+      error: (e, s) => SliverToBoxAdapter(child: Center(child: Text('Error: $e'))),
     );
   }
+}
 
-  Widget _buildFinancialScore(int score, String message, AppLocalizations l10n) {
+class _FinancialScoreCard extends StatelessWidget {
+  final dynamic userData;
+  const _FinancialScoreCard({required this.userData});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final String scoreMessage = FinancialScoreService.getScoreMessage(userData.financialScore);
+    final int score = userData.financialScore;
+
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
@@ -417,8 +601,8 @@ class HomeView extends ConsumerWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    message,
-                    style: TextStyle(fontSize: 13, color: Colors.grey[600], height: 1.4),
+                    scoreMessage,
+                    style: TextStyle(fontSize: 13, color: Theme.of(context).textTheme.bodySmall?.color?.withOpacity(0.7), height: 1.4),
                   ),
                 ],
               ),

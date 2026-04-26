@@ -133,7 +133,7 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
             hintText: hint,
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             filled: true,
-            fillColor: Colors.white,
+            fillColor: Theme.of(context).cardColor,
           ),
           validator: (value) => value == null || value.isEmpty ? l10n.translate('field_required') : null,
         ),
@@ -158,7 +158,7 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
           decoration: InputDecoration(
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             filled: true,
-            fillColor: Colors.white,
+            fillColor: Theme.of(context).cardColor,
           ),
         ),
       ],
@@ -184,9 +184,9 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              border: Border.all(color: Colors.grey),
+              border: Border.all(color: Theme.of(context).dividerColor),
               borderRadius: BorderRadius.circular(12),
-              color: Colors.white,
+              color: Theme.of(context).cardColor,
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -219,7 +219,7 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
           decoration: InputDecoration(
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             filled: true,
-            fillColor: Colors.white,
+            fillColor: Theme.of(context).cardColor,
           ),
           items: reminderOptions.map((opt) {
             return DropdownMenuItem(
@@ -380,45 +380,55 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
       final userId = user?.uid ?? 'guest_user_123';
       final isEditing = widget.billToEdit != null;
       
-      if (!isEditing) {
-        // Get current bills from storage for limit check
-        final currentBills = ref.read(dataServiceProvider).getBills(userId);
-        final billsList = await currentBills.first;
-        const String planType = 'free';
+      try {
+        if (!isEditing) {
+          // Get user data for plan check
+          final userData = await ref.read(userStreamProvider(userId).future);
+          final currentBills = await ref.read(dataServiceProvider).getBills(userId).first;
+          final String planType = userData?.planType ?? 'free';
+          
+          if (!PremiumService.canAddMoreBills(currentBills.length, planType)) {
+            if (mounted) PremiumService.showUpgradeModal(context);
+            return;
+          }
+        }
         
-        if (!PremiumService.canAddMoreBills(billsList.length, planType)) {
-          PremiumService.showUpgradeModal(context);
+        final categoryToSave = _selectedCategory == 'Other' 
+            ? _customCategoryController.text 
+            : _selectedCategory;
+
+        final double? parsedAmount = double.tryParse(_amountController.text);
+        if (parsedAmount == null) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(l10n.translate('invalid_amount'))),
+            );
+          }
           return;
         }
-      }
-      
-      final categoryToSave = _selectedCategory == 'Other' 
-          ? _customCategoryController.text 
-          : _selectedCategory;
 
-      final bill = isEditing 
-        ? widget.billToEdit!.copyWith(
-            title: _titleController.text,
-            category: categoryToSave,
-            amount: double.parse(_amountController.text),
-            dueDate: _selectedDueDate,
-            isRecurring: _isRecurring,
-            notes: _notesController.text,
-          )
-        : BillModel(
-            id: const Uuid().v4(),
-            userId: userId,
-            title: _titleController.text,
-            category: categoryToSave,
-            amount: double.parse(_amountController.text),
-            dueDate: _selectedDueDate,
-            status: 'pending',
-            isRecurring: _isRecurring,
-            notes: _notesController.text,
-            createdAt: DateTime.now(),
-          );
+        final bill = isEditing 
+          ? widget.billToEdit!.copyWith(
+              title: _titleController.text,
+              category: categoryToSave,
+              amount: parsedAmount,
+              dueDate: _selectedDueDate,
+              isRecurring: _isRecurring,
+              notes: _notesController.text,
+            )
+          : BillModel(
+              id: const Uuid().v4(),
+              userId: userId,
+              title: _titleController.text,
+              category: categoryToSave,
+              amount: parsedAmount,
+              dueDate: _selectedDueDate,
+              status: 'pending',
+              isRecurring: _isRecurring,
+              notes: _notesController.text,
+              createdAt: DateTime.now(),
+            );
 
-      try {
         if (isEditing) {
           await ref.read(dataServiceProvider).updateBill(bill);
         } else {

@@ -10,15 +10,20 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'package:tagihanku/core/providers/providers.dart';
 import 'package:tagihanku/data/models/user_model.dart';
+import 'package:tagihanku/data/services/notification_service.dart';
 
 import 'package:tagihanku/features/auth/screens/pin_screen.dart';
+import 'package:tagihanku/features/splash/screens/splash_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  
+
   // Initialize Local Storage
   final storageService = LocalStorageService();
   await storageService.init();
+
+  // Initialize Notifications
+  await NotificationService.init();
 
   // Create mock user if not exists for local mode
   if (storageService.getCachedUser() == null) {
@@ -54,16 +59,18 @@ class TagihanKuApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final currentLocale = ref.watch(localeProvider);
     final themeMode = ref.watch(themeProvider);
-    
+    final isAppLockEnabled = ref.watch(appLockEnabledProvider);
+
     return MaterialApp(
       title: 'TagihanKu',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: themeMode,
-      home: initialPinSet 
-          ? const PinScreen(mode: PinMode.verify) 
-          : const DashboardScreen(),
+      home: SplashScreen(
+        initialPinSet: initialPinSet,
+        isAppLockEnabled: isAppLockEnabled,
+      ),
       locale: currentLocale,
       localizationsDelegates: const [
         AppLocalizationsDelegate(),

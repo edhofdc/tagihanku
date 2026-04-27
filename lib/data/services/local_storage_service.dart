@@ -25,6 +25,17 @@ class LocalStorageService {
   Future<void> savePin(String pin) async {
     final box = Hive.box(userBoxName);
     await box.put('app_pin', pin);
+    await box.put('app_lock_enabled', true);
+  }
+
+  bool isAppLockEnabled() {
+    final box = Hive.box(userBoxName);
+    return box.get('app_lock_enabled', defaultValue: false);
+  }
+
+  Future<void> setAppLockEnabled(bool enabled) async {
+    final box = Hive.box(userBoxName);
+    await box.put('app_lock_enabled', enabled);
   }
 
   String? getPin() {

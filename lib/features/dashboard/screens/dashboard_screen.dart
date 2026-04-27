@@ -77,14 +77,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ],
       ),
       floatingActionButton: (_currentIndex == 0 || _currentIndex == 1)
-          ? FloatingActionButton(
+          ? FloatingActionButton.extended(
               onPressed: () {
                 Navigator.push(
                   context,
                   MaterialPageRoute(builder: (context) => const AddBillScreen()),
                 );
               },
-              child: const Icon(Icons.add),
+              backgroundColor: Colors.blue[700],
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.add_rounded),
+              label: Text(AppLocalizations.of(context).translate('add_bill')),
+              elevation: 4,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16)),
             )
           : null,
     );

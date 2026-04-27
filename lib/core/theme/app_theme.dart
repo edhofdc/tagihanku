@@ -98,6 +98,16 @@ class AppTheme {
         backgroundColor: Color(0xFF1E1E1E),
         type: BottomNavigationBarType.fixed,
       ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: const Color(0xFF2C2C2C),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide.none,
+        ),
+        hintStyle: const TextStyle(color: Colors.white38),
+        prefixIconColor: primaryBlue,
+      ),
     );
   }
 }

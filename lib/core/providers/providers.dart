@@ -8,7 +8,8 @@ import 'package:tagihanku/data/services/local_storage_service.dart';
 import 'package:flutter/material.dart';
 
 // Service Providers
-final localStorageServiceProvider = Provider<LocalStorageService>((ref) => LocalStorageService());
+final localStorageServiceProvider =
+    Provider<LocalStorageService>((ref) => LocalStorageService());
 final authServiceProvider = Provider<AuthService>((ref) => AuthService());
 final dataServiceProvider = Provider<DataService>((ref) => DataService());
 
@@ -32,13 +33,20 @@ final hideAmountProvider = StateProvider<bool>((ref) {
   return storage.getHideAmount();
 });
 
+// App Lock Provider
+final appLockEnabledProvider = StateProvider<bool>((ref) {
+  final storage = ref.watch(localStorageServiceProvider);
+  return storage.isAppLockEnabled();
+});
+
 // Auth State Provider
 final authStateProvider = StreamProvider((ref) {
   return ref.watch(authServiceProvider).authStateChanges;
 });
 
 // User Provider
-final userStreamProvider = StreamProvider.family<UserModel?, String>((ref, String userId) {
+final userStreamProvider =
+    StreamProvider.family<UserModel?, String>((ref, String userId) {
   return ref.watch(dataServiceProvider).getUserStream(userId);
 });
 
@@ -51,16 +59,18 @@ final billsProvider = StreamProvider.family((ref, String userId) {
 final billSearchQueryProvider = StateProvider<String>((ref) => '');
 final billCategoryFilterProvider = StateProvider<String>((ref) => 'All');
 
-final filteredBillsProvider = Provider.family<List<BillModel>, String>((ref, String userId) {
+final filteredBillsProvider =
+    Provider.family<List<BillModel>, String>((ref, String userId) {
   final billsAsync = ref.watch(billsProvider(userId));
   final searchQuery = ref.watch(billSearchQueryProvider).toLowerCase();
   final categoryFilter = ref.watch(billCategoryFilterProvider);
-  
+
   return billsAsync.when(
     data: (bills) {
       return bills.where((bill) {
         final matchesSearch = bill.title.toLowerCase().contains(searchQuery);
-        final matchesCategory = categoryFilter == 'All' || bill.category == categoryFilter;
+        final matchesCategory =
+            categoryFilter == 'All' || bill.category == categoryFilter;
         return matchesSearch && matchesCategory;
       }).toList();
     },

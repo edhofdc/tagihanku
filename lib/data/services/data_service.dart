@@ -5,10 +5,12 @@ import 'package:tagihanku/data/models/user_model.dart';
 import 'package:tagihanku/data/services/local_storage_service.dart';
 import 'package:tagihanku/data/services/gamification_service.dart';
 import 'package:tagihanku/data/services/financial_score_service.dart';
+import 'package:tagihanku/data/services/notification_service.dart';
+import 'package:uuid/uuid.dart';
 
 class DataService {
   final LocalStorageService _storage = LocalStorageService();
-  
+
   // Stream controllers to simulate real-time updates
   final _billsController = StreamController<List<BillModel>>.broadcast();
   final _paymentsController = StreamController<List<PaymentModel>>.broadcast();
@@ -42,7 +44,8 @@ class DataService {
     // Award XP for adding a bill
     final user = _storage.getCachedUser();
     if (user != null) {
-      final updatedUser = GamificationService.processXP(user, GamificationService.xpPerNewBill);
+      final updatedUser =
+          GamificationService.processXP(user, GamificationService.xpPerNewBill);
       await updateUser(updatedUser);
     }
   }
@@ -87,24 +90,60 @@ class DataService {
       await _storage.cacheBills(bills);
       _billsController.add(bills);
 
+      // Handle Recurring Bill
+      if (bill.isRecurring) {
+        DateTime nextDueDate;
+        switch (bill.recurringInterval) {
+          case 'weekly':
+            nextDueDate = bill.dueDate.add(const Duration(days: 7));
+            break;
+          case 'yearly':
+            nextDueDate = DateTime(bill.dueDate.year + 1, bill.dueDate.month,
+                bill.dueDate.day, bill.dueDate.hour, bill.dueDate.minute);
+            break;
+          case 'monthly':
+          default:
+            nextDueDate = DateTime(bill.dueDate.year, bill.dueDate.month + 1,
+                bill.dueDate.day, bill.dueDate.hour, bill.dueDate.minute);
+            break;
+        }
+
+        final nextBill = BillModel(
+          id: const Uuid().v4(),
+          userId: bill.userId,
+          title: bill.title,
+          category: bill.category,
+          amount: bill.amount,
+          dueDate: nextDueDate,
+          status: 'pending',
+          isRecurring: true,
+          recurringInterval: bill.recurringInterval,
+          notes: bill.notes,
+          createdAt: DateTime.now(),
+        );
+
+        await addBill(nextBill);
+        await NotificationService.scheduleBillReminder(nextBill);
+      }
+
       // Award XP for paying a bill
       final user = _storage.getCachedUser();
       if (user != null) {
         int xpGain = GamificationService.xpPerPayment;
         // Check if on time (payment date <= due date)
-        if (payment.paymentDate.isBefore(bill.dueDate) || 
-            (payment.paymentDate.year == bill.dueDate.year && 
-             payment.paymentDate.month == bill.dueDate.month && 
-             payment.paymentDate.day == bill.dueDate.day)) {
+        if (payment.paymentDate.isBefore(bill.dueDate) ||
+            (payment.paymentDate.year == bill.dueDate.year &&
+                payment.paymentDate.month == bill.dueDate.month &&
+                payment.paymentDate.day == bill.dueDate.day)) {
           xpGain += GamificationService.xpPerOnTimePayment;
         }
-        
+
         final updatedUser = GamificationService.processXP(user, xpGain);
-        
+
         // Update financial score
         final payments = _storage.getPayments();
         final newScore = FinancialScoreService.calculateScore(bills, payments);
-        
+
         await updateUser(updatedUser.copyWith(financialScore: newScore));
       }
     }
@@ -119,7 +158,8 @@ class DataService {
 
   Stream<List<PaymentModel>> getPaymentHistory(String billId) {
     Timer(const Duration(milliseconds: 100), () {
-      final payments = _storage.getPayments().where((p) => p.billId == billId).toList();
+      final payments =
+          _storage.getPayments().where((p) => p.billId == billId).toList();
       _paymentsController.add(payments);
     });
     return _paymentsController.stream;

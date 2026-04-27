@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:tagihanku/core/localization/app_localizations.dart';
 import 'package:tagihanku/core/providers/providers.dart';
 import 'package:tagihanku/data/models/bill_model.dart';
+import 'package:fl_chart/fl_chart.dart';
 
 class StatisticsScreen extends ConsumerWidget {
   const StatisticsScreen({super.key});
@@ -18,23 +19,25 @@ class StatisticsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: Text(l10n.translate('statistics'))),
       body: ref.watch(billsProvider(userId)).when(
-        data: (bills) {
-          if (bills.isEmpty) {
-            return Center(child: Text(l10n.translate('empty_bills')));
-          }
-          return _buildStatistics(context, bills, l10n, hideAmount);
-        },
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, s) => Center(child: Text('Error: $e')),
-      ),
+            data: (bills) {
+              if (bills.isEmpty) {
+                return Center(child: Text(l10n.translate('empty_bills')));
+              }
+              return _buildStatistics(context, bills, l10n, hideAmount);
+            },
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, s) => Center(child: Text('Error: $e')),
+          ),
     );
   }
 
-  Widget _buildStatistics(BuildContext context, List<BillModel> bills, AppLocalizations l10n, bool hideAmount) {
+  Widget _buildStatistics(BuildContext context, List<BillModel> bills,
+      AppLocalizations l10n, bool hideAmount) {
     final double totalExpense = bills.fold(0, (sum, item) => sum + item.amount);
     final Map<String, double> categoryExpenses = {};
     for (var bill in bills) {
-      categoryExpenses[bill.category] = (categoryExpenses[bill.category] ?? 0) + bill.amount;
+      categoryExpenses[bill.category] =
+          (categoryExpenses[bill.category] ?? 0) + bill.amount;
     }
 
     final sortedCategories = categoryExpenses.entries.toList()
@@ -52,26 +55,68 @@ class StatisticsScreen extends ConsumerWidget {
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 16),
-          ...sortedCategories.map((entry) => _buildCategoryRow(context, entry.key, entry.value, totalExpense, hideAmount)),
+          _buildPieChart(categoryExpenses, totalExpense, hideAmount),
           const SizedBox(height: 24),
-          _buildSimpleTrendChart(context, l10n, bills),
+          ...sortedCategories.map((entry) => _buildCategoryRow(
+              context, entry.key, entry.value, totalExpense, hideAmount)),
+          const SizedBox(height: 24),
+          _TrendChart(bills: bills, hideAmount: hideAmount),
         ],
       ),
     );
   }
 
-  Widget _buildTotalCard(AppLocalizations l10n, List<BillModel> bills, bool hideAmount) {
+  Widget _buildPieChart(
+      Map<String, double> categoryExpenses, double total, bool hideAmount) {
+    if (total == 0) return const SizedBox.shrink();
+
+    final List<PieChartSectionData> sections =
+        categoryExpenses.entries.map((entry) {
+      final percentage = (entry.value / total) * 100;
+      return PieChartSectionData(
+        color: _getCategoryColor(entry.key),
+        value: entry.value,
+        title: hideAmount ? '' : '${percentage.round()}%',
+        radius: 50,
+        titleStyle: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.bold,
+          color: Colors.white,
+        ),
+      );
+    }).toList();
+
+    return RepaintBoundary(
+      child: SizedBox(
+        height: 200,
+        child: PieChart(
+          PieChartData(
+            sections: sections,
+            sectionsSpace: 2,
+            centerSpaceRadius: 40,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTotalCard(
+      AppLocalizations l10n, List<BillModel> bills, bool hideAmount) {
     final now = DateTime.now();
-    final currentMonthBills = bills.where((b) => b.dueDate.month == now.month && b.dueDate.year == now.year);
+    final currentMonthBills = bills.where(
+        (b) => b.dueDate.month == now.month && b.dueDate.year == now.year);
     final double total = currentMonthBills.fold(0, (sum, b) => sum + b.amount);
 
     final lastMonth = now.month == 1 ? 12 : now.month - 1;
     final lastMonthYear = now.month == 1 ? now.year - 1 : now.year;
-    final lastMonthBills = bills.where((b) => b.dueDate.month == lastMonth && b.dueDate.year == lastMonthYear);
-    final double lastMonthTotal = lastMonthBills.fold(0, (sum, b) => sum + b.amount);
+    final lastMonthBills = bills.where(
+        (b) => b.dueDate.month == lastMonth && b.dueDate.year == lastMonthYear);
+    final double lastMonthTotal =
+        lastMonthBills.fold(0, (sum, b) => sum + b.amount);
 
     final double diff = total - lastMonthTotal;
-    final double percent = lastMonthTotal > 0 ? (diff / lastMonthTotal * 100).abs() : 0;
+    final double percent =
+        lastMonthTotal > 0 ? (diff / lastMonthTotal * 100).abs() : 0;
     final bool isUp = diff > 0;
     final bool isStable = diff == 0 || lastMonthTotal == 0;
 
@@ -106,17 +151,29 @@ class StatisticsScreen extends ConsumerWidget {
                 child: Row(
                   children: [
                     Icon(
-                      isStable ? Icons.horizontal_rule : (isUp ? Icons.trending_up : Icons.trending_down),
-                      color: isStable ? Colors.white : (isUp ? Colors.redAccent : Colors.greenAccent),
+                      isStable
+                          ? Icons.horizontal_rule
+                          : (isUp ? Icons.trending_up : Icons.trending_down),
+                      color: isStable
+                          ? Colors.white
+                          : (isUp ? Colors.redAccent : Colors.greenAccent),
                       size: 14,
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      isStable ? l10n.translate('bill_stable') : 
-                      (isUp ? l10n.translate('bill_increased').replaceFirst('{}', '${percent.round()}%') : 
-                              l10n.translate('bill_decreased').replaceFirst('{}', '${percent.round()}%')),
+                      isStable
+                          ? l10n.translate('bill_stable')
+                          : (isUp
+                              ? l10n
+                                  .translate('bill_increased')
+                                  .replaceFirst('{}', '${percent.round()}%')
+                              : l10n
+                                  .translate('bill_decreased')
+                                  .replaceFirst('{}', '${percent.round()}%')),
                       style: TextStyle(
-                        color: isStable ? Colors.white : (isUp ? Colors.redAccent : Colors.greenAccent),
+                        color: isStable
+                            ? Colors.white
+                            : (isUp ? Colors.redAccent : Colors.greenAccent),
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
                       ),
@@ -128,8 +185,13 @@ class StatisticsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            hideAmount ? 'Rp ••••••••' : NumberFormat.currency(locale: 'id', symbol: 'Rp ', decimalDigits: 0).format(total),
-            style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold),
+            hideAmount
+                ? 'Rp ••••••••'
+                : NumberFormat.currency(
+                        locale: 'id', symbol: 'Rp ', decimalDigits: 0)
+                    .format(total),
+            style: const TextStyle(
+                color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 4),
           Text(
@@ -141,7 +203,8 @@ class StatisticsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildCategoryRow(BuildContext context, String category, double amount, double total, bool hideAmount) {
+  Widget _buildCategoryRow(BuildContext context, String category, double amount,
+      double total, bool hideAmount) {
     final percentage = amount / total;
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
@@ -150,9 +213,14 @@ class StatisticsScreen extends ConsumerWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(category, style: const TextStyle(fontWeight: FontWeight.w500)),
+              Text(category,
+                  style: const TextStyle(fontWeight: FontWeight.w500)),
               Text(
-                hideAmount ? '••••' : NumberFormat.currency(locale: 'id', symbol: 'Rp ', decimalDigits: 0).format(amount),
+                hideAmount
+                    ? '••••'
+                    : NumberFormat.currency(
+                            locale: 'id', symbol: 'Rp ', decimalDigits: 0)
+                        .format(amount),
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
             ],
@@ -164,7 +232,8 @@ class StatisticsScreen extends ConsumerWidget {
               value: percentage,
               minHeight: 10,
               backgroundColor: Theme.of(context).dividerColor.withOpacity(0.1),
-              valueColor: AlwaysStoppedAnimation<Color>(_getCategoryColor(category)),
+              valueColor:
+                  AlwaysStoppedAnimation<Color>(_getCategoryColor(category)),
             ),
           ),
         ],
@@ -172,20 +241,79 @@ class StatisticsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildSimpleTrendChart(BuildContext context, AppLocalizations l10n, List<BillModel> bills) {
+  Color _getCategoryColor(String category) {
+    switch (category) {
+      case 'Electricity':
+        return Colors.yellow[700]!;
+      case 'Water':
+        return Colors.blue;
+      case 'Internet':
+        return Colors.purple;
+      case 'Credit Card':
+        return Colors.red;
+      case 'Loan':
+        return Colors.orange;
+      case 'Rent':
+        return Colors.green;
+      case 'Insurance':
+        return Colors.teal;
+      case 'Streaming Subscription':
+        return Colors.pink;
+      default:
+        return Colors.grey;
+    }
+  }
+}
+
+class _TrendChart extends StatelessWidget {
+  final List<BillModel> bills;
+  final bool hideAmount;
+
+  const _TrendChart({required this.bills, required this.hideAmount});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final now = DateTime.now();
-    final List<Map<String, dynamic>> monthlyTotals = [];
-    
+    final List<BarChartGroupData> barGroups = [];
+    final List<String> monthLabels = [];
+
     for (int i = 5; i >= 0; i--) {
       final monthDate = DateTime(now.year, now.month - i, 1);
       final monthName = _getMonthKey(monthDate.month);
       final monthTotal = bills
-          .where((b) => b.dueDate.month == monthDate.month && b.dueDate.year == monthDate.year)
+          .where((b) =>
+              b.dueDate.month == monthDate.month &&
+              b.dueDate.year == monthDate.year)
           .fold(0.0, (sum, b) => sum + b.amount);
-      monthlyTotals.add({'name': l10n.translate(monthName), 'total': monthTotal});
-    }
 
-    final maxTotal = monthlyTotals.map((m) => m['total'] as double).reduce((a, b) => a > b ? a : b);
+      monthLabels.add(l10n.translate(monthName));
+      barGroups.add(
+        BarChartGroupData(
+          x: 5 - i,
+          barRods: [
+            BarChartRodData(
+              toY: monthTotal,
+              gradient: const LinearGradient(
+                colors: [Color(0xFF42A5F5), Color(0xFF1E88E5)],
+                begin: Alignment.bottomCenter,
+                end: Alignment.topCenter,
+              ),
+              width: 20,
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(6)),
+              backDrawRodData: BackgroundBarChartRodData(
+                show: true,
+                toY: 0,
+                color: Theme.of(context).brightness == Brightness.light
+                    ? Colors.grey[100]
+                    : Colors.white.withOpacity(0.05),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -194,16 +322,89 @@ class StatisticsScreen extends ConsumerWidget {
           l10n.translate('monthly_trend'),
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
-        const SizedBox(height: 16),
-        Container(
-          height: 150,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: monthlyTotals.map((m) {
-              final double factor = maxTotal > 0 ? (m['total'] as double) / maxTotal : 0.0;
-              return _buildBar(context, m['name'], factor);
-            }).toList(),
+        const SizedBox(height: 24),
+        RepaintBoundary(
+          child: Container(
+            height: 240,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Theme.of(context).cardColor,
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.03),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: BarChart(
+              BarChartData(
+                alignment: BarChartAlignment.spaceAround,
+                maxY: barGroups.isEmpty
+                    ? 0
+                    : barGroups
+                            .map((g) => g.barRods[0].toY)
+                            .reduce((a, b) => a > b ? a : b) *
+                        1.3,
+                barGroups: barGroups,
+                gridData: FlGridData(
+                  show: true,
+                  drawVerticalLine: false,
+                  horizontalInterval: 1000000,
+                  getDrawingHorizontalLine: (value) => FlLine(
+                    color: Theme.of(context).dividerColor.withOpacity(0.1),
+                    strokeWidth: 1,
+                  ),
+                ),
+                borderData: FlBorderData(show: false),
+                titlesData: FlTitlesData(
+                  leftTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false)),
+                  rightTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false)),
+                  topTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false)),
+                  bottomTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      getTitlesWidget: (value, meta) {
+                        if (value.toInt() >= 0 &&
+                            value.toInt() < monthLabels.length) {
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: Text(
+                              monthLabels[value.toInt()].substring(0, 3),
+                              style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                  color: Theme.of(context).disabledColor),
+                            ),
+                          );
+                        }
+                        return const SizedBox.shrink();
+                      },
+                    ),
+                  ),
+                ),
+                barTouchData: BarTouchData(
+                  enabled: !hideAmount,
+                  touchTooltipData: BarTouchTooltipData(
+                    tooltipBgColor: Colors.blueGrey[800]!,
+                    tooltipRoundedRadius: 8,
+                    getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                      return BarTooltipItem(
+                        NumberFormat.currency(
+                                locale: 'id', symbol: 'Rp ', decimalDigits: 0)
+                            .format(rod.toY),
+                        const TextStyle(
+                            color: Colors.white, fontWeight: FontWeight.bold),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ],
@@ -211,42 +412,33 @@ class StatisticsScreen extends ConsumerWidget {
   }
 
   String _getMonthKey(int month) {
-    final keys = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-    return keys[month - 1];
-  }
-
-  Widget _buildBar(BuildContext context, String month, double heightFactor) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        Container(
-          width: 30,
-          height: 120 * heightFactor,
-          decoration: BoxDecoration(
-            color: Colors.blue.withOpacity(0.6),
-            borderRadius: BorderRadius.circular(4),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          month, 
-          style: TextStyle(fontSize: 10, color: Theme.of(context).disabledColor)
-        ),
-      ],
-    );
-  }
-
-  Color _getCategoryColor(String category) {
-    switch (category) {
-      case 'Electricity': return Colors.yellow[700]!;
-      case 'Water': return Colors.blue;
-      case 'Internet': return Colors.purple;
-      case 'Credit Card': return Colors.red;
-      case 'Loan': return Colors.orange;
-      case 'Rent': return Colors.green;
-      case 'Insurance': return Colors.teal;
-      case 'Streaming Subscription': return Colors.pink;
-      default: return Colors.grey;
+    switch (month) {
+      case 1:
+        return 'january';
+      case 2:
+        return 'february';
+      case 3:
+        return 'march';
+      case 4:
+        return 'april';
+      case 5:
+        return 'may';
+      case 6:
+        return 'june';
+      case 7:
+        return 'july';
+      case 8:
+        return 'august';
+      case 9:
+        return 'september';
+      case 10:
+        return 'october';
+      case 11:
+        return 'november';
+      case 12:
+        return 'december';
+      default:
+        return '';
     }
   }
 }

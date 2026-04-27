@@ -1,91 +1,66 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
-import 'package:timezone/data/latest.dart' as tz_data;
+import 'package:timezone/data/latest.dart' as tz;
 import 'package:tagihanku/data/models/bill_model.dart';
+import 'package:flutter/foundation.dart';
 
 class NotificationService {
-  final FlutterLocalNotificationsPlugin _notificationsPlugin = FlutterLocalNotificationsPlugin();
+  static final FlutterLocalNotificationsPlugin _notificationsPlugin =
+      FlutterLocalNotificationsPlugin();
 
-  Future<void> init() async {
-    tz_data.initializeTimeZones();
-    
-    const AndroidInitializationSettings androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
-    const DarwinInitializationSettings iosSettings = DarwinInitializationSettings();
-    
-    const InitializationSettings settings = InitializationSettings(
-      android: androidSettings,
-      iOS: iosSettings,
+  static Future<void> init() async {
+    tz.initializeTimeZones();
+
+    const AndroidInitializationSettings initializationSettingsAndroid =
+        AndroidInitializationSettings('@mipmap/ic_launcher');
+
+    const InitializationSettings initializationSettings =
+        InitializationSettings(
+      android: initializationSettingsAndroid,
     );
 
-    await _notificationsPlugin.initialize(settings);
+    await _notificationsPlugin.initialize(
+      initializationSettings,
+      onDidReceiveNotificationResponse: (details) {
+        // Handle notification tap
+      },
+    );
   }
 
-  /// Schedule reminders for a bill
-  /// Reminders are sent at H-7, H-3, and H-1 if the plan is premium
-  Future<void> scheduleBillReminders(BillModel bill, String planType) async {
-    if (bill.status == 'paid') return;
-
-    final now = DateTime.now();
-    
-    // Basic reminder (H-1) for everyone
-    await _scheduleNotification(
-      id: bill.id.hashCode + 1,
-      title: 'Tagihan Mendatang: ${bill.title}',
-      body: 'Besok adalah jatuh tempo tagihan ${bill.title} sebesar Rp ${bill.amount.round()}',
-      scheduledDate: bill.dueDate.subtract(const Duration(days: 1)),
+  static Future<void> scheduleBillReminder(BillModel bill) async {
+    // Schedule for 1 day before due date at 09:00 AM
+    final scheduleDate = bill.dueDate.subtract(const Duration(days: 1));
+    final notificationTime = DateTime(
+      scheduleDate.year,
+      scheduleDate.month,
+      scheduleDate.day,
+      9, 0, // 09:00 AM
     );
 
-    // Pro Reminders (H-7, H-3)
-    if (planType != 'free') {
-      // H-3 Reminder
-      if (bill.dueDate.subtract(const Duration(days: 3)).isAfter(now)) {
-        await _scheduleNotification(
-          id: bill.id.hashCode + 3,
-          title: 'Ingat Tagihan: ${bill.title}',
-          body: '3 hari lagi jatuh tempo tagihan ${bill.title}',
-          scheduledDate: bill.dueDate.subtract(const Duration(days: 3)),
-        );
-      }
+    if (notificationTime.isBefore(DateTime.now())) return;
 
-      // H-7 Reminder
-      if (bill.dueDate.subtract(const Duration(days: 7)).isAfter(now)) {
-        await _scheduleNotification(
-          id: bill.id.hashCode + 7,
-          title: 'Persiapkan Dana: ${bill.title}',
-          body: 'Seminggu lagi jatuh tempo tagihan ${bill.title}',
-          scheduledDate: bill.dueDate.subtract(const Duration(days: 7)),
-        );
-      }
-    }
-  }
-
-  Future<void> _scheduleNotification({
-    required int id,
-    required String title,
-    required String body,
-    required DateTime scheduledDate,
-  }) async {
     await _notificationsPlugin.zonedSchedule(
-      id,
-      title,
-      body,
-      tz.TZDateTime.from(scheduledDate, tz.local),
+      bill.id.hashCode,
+      'Pengingat Tagihan: ${bill.title}',
+      'Tagihan ${bill.title} sebesar Rp ${bill.amount.toInt()} akan jatuh tempo besok!',
+      tz.TZDateTime.from(notificationTime, tz.local),
       const NotificationDetails(
         android: AndroidNotificationDetails(
           'bill_reminders',
-          'Bill Reminders',
-          channelDescription: 'Notifications for upcoming bill due dates',
+          'Pengingat Tagihan',
+          channelDescription:
+              'Notifikasi untuk mengingatkan jatuh tempo tagihan',
           importance: Importance.max,
           priority: Priority.high,
         ),
-        iOS: DarwinNotificationDetails(),
       ),
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
+      uiLocalNotificationDateInterpretation:
+          UILocalNotificationDateInterpretation.absoluteTime,
     );
   }
 
-  Future<void> cancelAllNotifications() async {
-    await _notificationsPlugin.cancelAll();
+  static Future<void> cancelNotification(String billId) async {
+    await _notificationsPlugin.cancel(billId.hashCode);
   }
 }
